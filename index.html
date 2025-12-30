@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BLUB LEGEND</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+html,body{
+    margin:0;
+    padding:0;
+    height:100%;
+    background:#000;
+    overflow:hidden;
+    font-family:system-ui,Arial;
+    color:#00ffcc;
+}
+#ui{
+    position:absolute;
+    top:20px;
+    left:20px;
+    z-index:10;
+}
+#ui button{
+    margin:4px;
+    padding:8px 14px;
+    background:#00ffcc;
+    border:none;
+    border-radius:20px;
+    cursor:pointer;
+}
+#branding{
+    position:absolute;
+    bottom:20px;
+    right:20px;
+    opacity:.7;
+    font-size:.9rem;
+}
+#branding a {
+    color: #00ffcc;
+    text-decoration: none;
+}
+
+#branding a:hover {
+    text-shadow: 0 0 15px #00ffcc;
+}
+canvas{position:absolute;inset:0;}
+</style>
+</head>
+
+<body>
+<div id="ui">
+    <div><b>BLUB LEGEND</b></div>
+    <button onclick="toggleGame()">🎮 Game</button>
+    <button onclick="toggleVisualizer()">🎵 Music</button>
+    <button onclick="saveWorld()">💾 Save</button>
+    <button onclick="loadWorld()">📥 Load</button>
+</div>
+
+<div id="branding">
+    YouTube:
+    <a href="https://www.youtube.com/@Ducky-v1u" target="_blank">
+        <b>@Ducky-v1u</b>
+    </a>
+</div>
+
+
+<canvas id="c"></canvas>
+
+<script>
+const c=document.getElementById("c");
+const ctx=c.getContext("2d");
+resize(); addEventListener("resize",resize);
+function resize(){c.width=innerWidth;c.height=innerHeight;}
+
+let mouse={x:0,y:0};
+addEventListener("mousemove",e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+
+function rand(a,b){return Math.random()*(b-a)+a;}
+
+class Blub{
+    constructor(x,y,name="you"){
+        this.x=x;this.y=y;
+        this.vx=rand(-2,2);
+        this.vy=rand(-2,2);
+        this.r=rand(12,30);
+        this.h=rand(160,220);
+        this.name=name;
+    }
+    update(power=0){
+        const dx=mouse.x-this.x, dy=mouse.y-this.y;
+        const d=Math.hypot(dx,dy)||1;
+        this.vx+=dx/d*0.01;
+        this.vy+=dy/d*0.01;
+        this.x+=this.vx;
+        this.y+=this.vy;
+        this.vx*=0.98; this.vy*=0.98;
+        this.r+=power*0.03;
+
+        if(this.x<0||this.x>c.width) this.vx*=-1;
+        if(this.y<0||this.y>c.height) this.vy*=-1;
+    }
+    draw(){
+        ctx.beginPath();
+        ctx.fillStyle=`hsla(${this.h},80%,60%,0.8)`;
+        ctx.shadowColor=`hsla(${this.h},100%,70%,1)`;
+        ctx.shadowBlur=20;
+        ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.shadowBlur=0;
+        ctx.fillStyle="#fff";
+        ctx.font="10px Arial";
+        ctx.fillText(this.name,this.x-this.r,this.y-this.r-4);
+    }
+}
+
+let blubs=[new Blub(innerWidth/2,innerHeight/2,"you")];
+
+// FAKE MULTIPLAYER JOIN
+setInterval(()=>{
+    if(blubs.length<12){
+        blubs.push(new Blub(rand(0,c.width),rand(0,c.height),
+        "user"+Math.floor(rand(100,999))));
+    }
+},3000);
+
+// GAME MODE
+let game=false, score=0;
+function toggleGame(){game=!game; score=0;}
+
+// MUSIC VISUALIZER
+let visualizer=false, audioPower=0;
+function toggleVisualizer(){
+    if(visualizer) return visualizer=false;
+    visualizer=true;
+    const audio=new Audio("https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3");
+    audio.crossOrigin="anonymous";
+    audio.loop=true; audio.play();
+
+    const ac=new AudioContext();
+    const src=ac.createMediaElementSource(audio);
+    const analyser=ac.createAnalyser();
+    analyser.fftSize=256;
+    src.connect(analyser);
+    analyser.connect(ac.destination);
+    const data=new Uint8Array(analyser.frequencyBinCount);
+
+    function read(){
+        analyser.getByteFrequencyData(data);
+        audioPower=data.reduce((a,b)=>a+b)/data.length/255;
+        if(visualizer) requestAnimationFrame(read);
+    }
+    read();
+}
+
+// SAVE / LOAD
+function saveWorld(){
+    localStorage.setItem("blubSave",JSON.stringify(blubs));
+    alert("Blub world saved");
+}
+function loadWorld(){
+    const data=localStorage.getItem("blubSave");
+    if(data){
+        blubs=JSON.parse(data).map(b=>Object.assign(new Blub(),b));
+    }
+}
+
+function animate(){
+    ctx.clearRect(0,0,c.width,c.height);
+    document.body.style.background=
+    `radial-gradient(circle at center,
+    hsl(${180+audioPower*200},40%,12%),#000)`;
+
+    blubs.forEach(b=>{
+        b.update(audioPower);
+        b.draw();
+    });
+
+    if(game){
+        score++;
+        ctx.fillStyle="#fff";
+        ctx.fillText("Score: "+score,20,innerHeight-20);
+    }
+
+    requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
